@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="238" height="52" viewBox="0 0 238 52" fill="none">
+  <defs>
+    <linearGradient id="mark" x1="4" y1="4" x2="46" y2="46" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#4F8BFF"/>
+      <stop offset="1" stop-color="#6558E8"/>
+    </linearGradient>
+  </defs>
+  <rect x="3" y="4" width="44" height="44" rx="14" fill="url(#mark)"/>
+  <path d="M14 34V18.5L20.5 26L27 18.5V34M30.5 34V24.5L37 19V34" stroke="white" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"/>
+  <circle cx="37" cy="16" r="2" fill="white"/>
+  <text x="58" y="28" fill="#F1F5FB" font-family="Inter,Segoe UI,sans-serif" font-size="19" font-weight="700" letter-spacing="-0.6">ModelLab</text>
+  <text x="59" y="42" fill="#9AA8BD" font-family="Inter,Segoe UI,sans-serif" font-size="8" font-weight="700" letter-spacing="1.5">EXPERIMENT WORKSPACE</text>
+</svg>
