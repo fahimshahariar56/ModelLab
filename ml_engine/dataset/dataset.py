@@ -62,3 +62,22 @@ def fill_missing_values(df, strategy="mean"):
         raise ValueError("Unsupported strategy")
 
     return df
+
+
+
+# Duplicate detection function
+
+def detect_duplicates(df):
+    duplicate_count = df.duplicated().sum()
+
+    return duplicate_count
+
+
+# Duplicate removal function
+
+def remove_duplicates(df):
+    df = df.copy()
+
+    df = df.drop_duplicates()
+
+    return df
