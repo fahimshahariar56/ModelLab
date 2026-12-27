@@ -81,3 +81,17 @@ def remove_duplicates(df):
     df = df.drop_duplicates()
 
     return df
+
+
+# Dataset summary function
+
+def get_dataset_summary(df):
+    summary = {
+        "num_rows": df.shape[0],
+        "num_columns": df.shape[1],
+        "column_names": df.columns.tolist(),
+        "missing_values": detect_missing_values(df).to_dict(),
+        "duplicate_count": detect_duplicates(df),
+    }
+
+    return summary
