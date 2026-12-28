@@ -1,15 +1,17 @@
 from ml_engine.dataset.pipeline import prepare_dataset
 
 result = prepare_dataset(
-    "sample.csv",
+    "datasets/model_lab_demo_dataset.csv",
     "Purchased"
 )
 
-print("Total Samples:", result["total_samples"])
+print("Dataset preparation successful!")
+
+print("\nTotal Samples:", result["total_samples"])
 print("Total Features:", result["total_features"])
 
-print("X Train:", result["X_train"].shape)
-print("X Test:", result["X_test"].shape)
+print("\nX_train shape:", result["X_train"].shape)
+print("X_test shape:", result["X_test"].shape)
 
-print("Y Train:", result["y_train"].shape)
-print("Y Test:", result["y_test"].shape)
+print("\ny_train shape:", result["y_train"].shape)
+print("y_test shape:", result["y_test"].shape)
