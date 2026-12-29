@@ -2,7 +2,8 @@
 
 ## 1. Purpose
 
-This document defines the intended model training workflow for ModelLab. The first implementation should focus on reliable Scikit-learn models before introducing deep learning frameworks.
+ModelLab trains Scikit-learn classification and regression pipelines from the
+Streamlit training page or directly through `ml_engine.training`.
 
 ## 2. Initial Problem Types
 
@@ -28,21 +29,22 @@ Potential algorithms:
 - Random Forest Classifier.
 - Support Vector Machine.
 
-These algorithms are planned candidates, not a claim that they are already available in the application.
+The selectable set is defined by `ml_engine/training/model_selector.py`; availability
+can differ by task.
 
 ## 3. Intended Training Workflow
 
-1. Select a validated dataset.
+1. Upload a CSV or load a previously saved dataset.
 2. Select the target column.
 3. Determine the problem type.
 4. Select feature columns.
-5. Configure preprocessing.
+5. Model pipelines impute/scale numeric values and impute/encode categorical values.
 6. Create training and test partitions.
 7. Select an algorithm.
 8. Configure hyperparameters.
 9. Fit the model using training data.
 10. Evaluate using appropriate data.
-11. Save the model and experiment configuration when supported.
+11. Save the fitted pipeline and record experiment configuration and metrics.
 
 ## 4. Training Configuration
 
@@ -53,14 +55,17 @@ A training run should record:
 | Experiment ID | Unique identifier for the run |
 | Dataset | Dataset name or identifier |
 | Target | Target column |
-| Features | Selected input columns |
+| Features | All columns except the selected target |
 | Problem type | Regression or classification |
 | Algorithm | Model class or name |
 | Hyperparameters | Model configuration |
-| Preprocessing | Transformation configuration |
+| Preprocessing | Fitted pipeline preprocessing steps |
 | Random seed | Reproducibility setting |
 | Timestamp | Training time |
-| Artifact path | Saved model location, if available |
+| Artifact path | Project-relative Joblib model location |
+
+Experiment details are stored in the JSON tracker and synchronized to SQLite. The
+JSON field names and list format are retained for existing history files.
 
 ## 5. Baseline First
 
@@ -90,11 +95,15 @@ Optimization should use training data and cross-validation. The final test set s
 
 PyTorch may be introduced after the Scikit-learn workflow is stable. Neural networks, GPU training and deep learning experiment management are outside the initial implementation scope.
 
-## 9. Implementation Status
+## 9. Current limits
 
-The training module is planned. No algorithm should be advertised as usable through ModelLab until its training path, validation, error handling and tests are complete.
+The UI supports one selected algorithm or training all available algorithms.
+Classification requires two or more examples per class in both train and test splits;
+regression requires a numeric target and enough rows for the selected split.
+Cross-validation and grid tuning are optional and run against training data. Deep
+learning frameworks and GPU workflows are not currently included.
 
 ---
 
-**Document status:** Training design  
-**Last updated:** 2026-12-26
+**Document status:** Implemented Scikit-learn workflow
+**Last updated:** 2026-12-29

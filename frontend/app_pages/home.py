@@ -1,4 +1,5 @@
 import math
+import sqlite3
 
 import pandas as pd
 import streamlit as st
@@ -22,9 +23,12 @@ def render_home() -> None:
         experiments = fetch_experiments()
         datasets = fetch_saved_datasets()
         models, missing_models = fetch_saved_model_inventory()
-    except (OSError, TypeError, ValueError) as error:
+    except (OSError, sqlite3.Error, TypeError, ValueError) as error:
         st.error(f"Project data could not be loaded: {error}")
         return
+    available_datasets = [
+        dataset for dataset in datasets if dataset.get("is_available")
+    ]
 
     classification_accuracies = [
         float((experiment.get("metrics") or {}).get("accuracy"))
@@ -37,7 +41,7 @@ def render_home() -> None:
     best_accuracy = max(classification_accuracies) if classification_accuracies else None
 
     with st.grid("auto", min_column_width=180, gap="small"):
-        st.metric("Persisted datasets", f"{len(datasets):,}", border=True)
+        st.metric("Available datasets", f"{len(available_datasets):,}", border=True)
         st.metric("Experiments", f"{len(experiments):,}", border=True)
         st.metric("Model artifacts", f"{len(models):,}", border=True)
         st.metric(
@@ -53,6 +57,12 @@ def render_home() -> None:
             "Review the Saved Models page for details."
         )
         page_link("saved_models", "Review saved models", ":material/inventory_2:")
+    missing_datasets = len(datasets) - len(available_datasets)
+    if missing_datasets:
+        st.warning(
+            f"{missing_datasets} registered dataset file(s) are unavailable. "
+            "Review the Upload Dataset page before using them."
+        )
 
     st.space("medium")
     activity, current = st.columns([1.35, 1], gap="large")

@@ -5,22 +5,44 @@ import uuid
 from datetime import datetime, timezone
 
 
-EXPERIMENT_DIR = "artifacts/experiments"
-EXPERIMENT_FILE = os.path.join(
-    EXPERIMENT_DIR,
-    "experiments.json"
+PROJECT_ROOT = os.path.dirname(
+    os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+)
+EXPERIMENT_DIR = os.path.join(PROJECT_ROOT, "artifacts", "experiments")
+EXPERIMENT_FILE = os.path.join(EXPERIMENT_DIR, "experiments.json")
+LEGACY_EXPERIMENT_FILE = os.path.join(
+    PROJECT_ROOT,
+    "frontend",
+    "artifacts",
+    "experiments",
+    "experiments.json",
 )
 
 
 def _load_experiments():
-    if not os.path.exists(EXPERIMENT_FILE):
+    experiment_file = EXPERIMENT_FILE
+    if not os.path.exists(experiment_file):
+        experiment_file = LEGACY_EXPERIMENT_FILE
+
+    if not os.path.exists(experiment_file):
         return []
 
-    if os.path.getsize(EXPERIMENT_FILE) == 0:
+    if os.path.getsize(experiment_file) == 0:
         return []
 
-    with open(EXPERIMENT_FILE, "r") as file:
-        return json.load(file)
+    with open(experiment_file, "r", encoding="utf-8") as file:
+        experiments = json.load(file)
+    if not isinstance(experiments, list):
+        raise ValueError("Experiment history must contain a JSON list.")
+    return experiments
+
+
+def _json_default(value):
+    if hasattr(value, "tolist"):
+        return value.tolist()
+    if hasattr(value, "item"):
+        return value.item()
+    return str(value)
 
 
 def _save_experiments(experiments):
@@ -28,8 +50,14 @@ def _save_experiments(experiments):
 
     temp_file = EXPERIMENT_FILE + ".tmp"
 
-    with open(temp_file, "w") as file:
-        json.dump(experiments, file, indent=4, default=str)
+    with open(temp_file, "w", encoding="utf-8") as file:
+        json.dump(
+            experiments,
+            file,
+            indent=4,
+            default=_json_default,
+            allow_nan=False,
+        )
 
     os.replace(temp_file, EXPERIMENT_FILE)
 
@@ -91,6 +119,40 @@ def delete_experiment(experiment_id):
     _save_experiments(updated_experiments)
 
     return True
+
+
+def update_experiment_model_path(experiment_id, model_path):
+    """Update an experiment's artifact reference without removing its metrics."""
+    experiments = _load_experiments()
+    for experiment in experiments:
+        if experiment.get("experiment_id") == experiment_id:
+            experiment["model_path"] = model_path
+            _save_experiments(experiments)
+            return True
+    return False
+
+
+def update_experiment(experiment_id, **updates):
+    """Update persisted metadata for an existing tracked experiment."""
+    allowed_fields = {
+        "model_name",
+        "model_type",
+        "dataset_name",
+        "parameters",
+        "metrics",
+        "model_path",
+    }
+    invalid_fields = set(updates) - allowed_fields
+    if invalid_fields:
+        raise ValueError(f"Unsupported experiment fields: {sorted(invalid_fields)}")
+
+    experiments = _load_experiments()
+    for experiment in experiments:
+        if experiment.get("experiment_id") == experiment_id:
+            experiment.update(updates)
+            _save_experiments(experiments)
+            return True
+    return False
 
 
 def clear_experiments():

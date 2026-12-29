@@ -41,7 +41,6 @@ Lower MAE, MSE and RMSE are generally better. R² is often higher-is-better, but
 | Precision | Fraction of positive predictions that are correct |
 | Recall | Fraction of actual positives detected |
 | F1-score | Harmonic mean of precision and recall |
-| ROC-AUC | Ranking quality across classification thresholds |
 | Confusion matrix | Counts of correct and incorrect class predictions |
 
 \[
@@ -71,7 +70,9 @@ Accuracy alone can be misleading for imbalanced datasets. Precision, recall, F1,
 
 ## 5. Model Comparison
 
-A future comparison report should include:
+Model comparison groups runs by task and registered dataset and shows the recorded
+scalar metrics. Runs without a common metric cannot be charted together. Always
+interpret these values alongside split and dataset details. The application includes:
 - Dataset and split information.
 - Model and hyperparameter configuration.
 - Evaluation metrics.
@@ -96,11 +97,15 @@ Potential visualizations:
 
 Never invent performance numbers. Only publish metrics produced by an executed and reproducible experiment. Include the dataset, split strategy and metric definitions alongside reported scores.
 
-## 8. Implementation Status
+## 8. Current implementation
 
-The evaluation module is planned. This document defines intended metrics and practices; it does not claim that the application currently calculates them.
+Training records accuracy, precision, recall, F1-score, and a confusion matrix for
+classification, and MAE, MSE, RMSE, and R² for regression. Optional cross-validation
+records mean and standard deviation. The UI displays recorded metrics, classification
+reports, confusion matrices, and regression held-out actual-versus-predicted values.
+ROC-AUC, threshold curves, and duration are not currently recorded.
 
 ---
 
-**Document status:** Evaluation design  
-**Last updated:** 2026-12-26
+**Document status:** Implemented evaluation workflows
+**Last updated:** 2026-12-29

@@ -1,4 +1,5 @@
 import math
+import sqlite3
 
 import pandas as pd
 import streamlit as st
@@ -7,6 +8,7 @@ from components.common import page_heading, page_link
 from services.ml_service import (
     get_available_models,
     get_model_parameters,
+    train_all_models,
     train_selected_model,
 )
 
@@ -188,6 +190,50 @@ def _render_hyperparameters(
     return parameters
 
 
+def _build_tuning_grid(
+    model_name: str,
+    task_type: str,
+    parameters: dict,
+    train_rows: int,
+    cv_folds: int,
+) -> dict:
+    available = get_model_parameters(model_name, task_type)
+    grid = {}
+    if "n_estimators" in available:
+        current = int(parameters.get("n_estimators", available["n_estimators"]))
+        grid["n_estimators"] = sorted(
+            {
+                max(10, current - 50),
+                min(500, current),
+                min(500, current + 50),
+            }
+        )
+    if "max_depth" in available:
+        grid["max_depth"] = [None, 5, 10, 20]
+    if "learning_rate" in available:
+        grid["learning_rate"] = [0.01, 0.1, 0.2]
+    if "C" in available:
+        grid["C"] = [0.1, 1.0, 10.0]
+    if "alpha" in available:
+        grid["alpha"] = [0.01, 0.1, 1.0]
+    if "max_features" in available:
+        grid["max_features"] = [None, "sqrt", "log2"]
+    if "n_neighbors" in available:
+        max_neighbors = max(1, math.floor(train_rows * (cv_folds - 1) / cv_folds))
+        grid["n_neighbors"] = [
+            value for value in (1, 3, 5) if value <= max_neighbors
+        ]
+    if "kernel" in available:
+        grid["kernel"] = ["linear", "rbf"]
+    if "fit_intercept" in available:
+        grid["fit_intercept"] = [True, False]
+    return {
+        parameter: values
+        for parameter, values in grid.items()
+        if values
+    }
+
+
 def render_train_model() -> None:
     page_heading(
         "Train Model",
@@ -234,12 +280,21 @@ def render_train_model() -> None:
         st.error("Regression requires a numeric target. Choose a numeric column or select classification.")
         target_valid = False
 
-    model_options = get_available_models(task_type)
-    model_name = st.selectbox(
-        "Model",
-        model_options,
-        key=f"training_model_{task_type}",
+    training_mode = st.segmented_control(
+        "Training mode",
+        ["Choose model", "Train all algorithms"],
+        default="Choose model",
+        key="training_mode",
     )
+    model_name = None
+    model_params = {}
+    if training_mode == "Choose model":
+        model_options = get_available_models(task_type)
+        model_name = st.selectbox(
+            "Model",
+            model_options,
+            key=f"training_model_{task_type}",
+        )
     test_size = st.slider(
         "Test set size",
         min_value=10,
@@ -258,12 +313,81 @@ def render_train_model() -> None:
         key="training_random_state",
         help="Use the same value to reproduce the train/test split.",
     )
-    effective_rows = len(dataset.drop_duplicates())
+    effective_dataset = dataset.drop_duplicates()
+    effective_rows = len(effective_dataset)
     train_rows = max(1, effective_rows - math.ceil(effective_rows * test_size / 100))
-    model_params = _render_hyperparameters(model_name, task_type, train_rows)
+    if training_mode == "Choose model":
+        model_params = _render_hyperparameters(model_name, task_type, train_rows)
+
+    max_folds = min(10, train_rows)
+    if task_type == "classification":
+        class_counts = effective_dataset[target].value_counts()
+        max_folds = min(
+            max_folds,
+            max(0, int(class_counts.min()) - 1) if not class_counts.empty else 0,
+        )
+    else:
+        max_folds = min(max_folds, train_rows // 2)
+    cross_validation_folds = None
+    tuning_grid = None
+    tuning_cv = 5
+    if training_mode == "Choose model":
+        if max_folds >= 2:
+            run_cross_validation = st.checkbox(
+                "Run cross-validation on the training split",
+                value=False,
+                key="training_cross_validation",
+            )
+            if run_cross_validation:
+                cross_validation_folds = st.slider(
+                    "Cross-validation folds",
+                    min_value=2,
+                    max_value=max_folds,
+                    value=min(5, max_folds),
+                    key="training_cv_folds",
+                )
+        else:
+            st.caption("Cross-validation is unavailable with the current class counts or dataset size.")
+
+        if max_folds >= 2:
+            tune_hyperparameters = st.checkbox(
+                "Search a small hyperparameter grid",
+                value=False,
+                key="training_tune_hyperparameters",
+            )
+        else:
+            tune_hyperparameters = False
+            st.caption("Hyperparameter search is unavailable with the current dataset size.")
+        if tune_hyperparameters:
+            tuning_max_folds = min(5, max_folds)
+            if tuning_max_folds >= 2:
+                tuning_cv = st.slider(
+                    "Tuning folds",
+                    min_value=2,
+                    max_value=tuning_max_folds,
+                    value=min(3, tuning_max_folds),
+                    key="training_tuning_folds",
+                )
+                tuning_grid = _build_tuning_grid(
+                    model_name,
+                    task_type,
+                    model_params,
+                    train_rows,
+                    tuning_cv,
+                )
+                if tuning_grid:
+                    st.caption(
+                        "Grid search uses only the training split; the held-out test split "
+                        "remains reserved for final evaluation."
+                    )
+                else:
+                    st.info("No supported hyperparameters are available to search for this model.")
+                    tune_hyperparameters = False
+    else:
+        st.caption("All registered algorithms use their default parameters. Tuning and cross-validation apply to a single selected model.")
 
     if st.button(
-        "Train model",
+        "Train model" if training_mode == "Choose model" else "Train all algorithms",
         icon=":material/play_arrow:",
         type="primary",
         key="train_model_button",
@@ -272,21 +396,32 @@ def render_train_model() -> None:
         try:
             with st.status("Training model...", expanded=True) as status:
                 try:
-                    result = train_selected_model(
-                        df=dataset,
-                        target_column=target,
-                        task_type=task_type,
-                        model_name=model_name,
-                        test_size=test_size / 100,
-                        random_state=int(random_state),
-                        model_params=model_params,
-                        dataset_name=st.session_state.get("uploaded_dataset_name"),
-                    )
-                except (KeyError, OSError, RuntimeError, TypeError, ValueError):
+                    dataset_args = {
+                        "df": dataset,
+                        "target_column": target,
+                        "task_type": task_type,
+                        "test_size": test_size / 100,
+                        "random_state": int(random_state),
+                        "dataset_name": st.session_state.get("uploaded_dataset_name"),
+                        "dataset_id": st.session_state.get("uploaded_dataset_id"),
+                        "dataset_path": st.session_state.get("uploaded_dataset_path"),
+                    }
+                    if training_mode == "Choose model":
+                        result = train_selected_model(
+                            **dataset_args,
+                            model_name=model_name,
+                            model_params=model_params,
+                            cross_validation_folds=cross_validation_folds,
+                            tuning_grid=tuning_grid,
+                            tuning_cv=tuning_cv,
+                        )
+                    else:
+                        result = train_all_models(**dataset_args)
+                except (KeyError, OSError, RuntimeError, sqlite3.Error, TypeError, ValueError):
                     status.update(label="Training failed", state="error")
                     raise
                 status.update(label="Training completed", state="complete")
-        except (KeyError, OSError, RuntimeError, TypeError, ValueError) as error:
+        except (KeyError, OSError, RuntimeError, sqlite3.Error, TypeError, ValueError) as error:
             st.error(f"Training failed: {error}")
             return
 
@@ -308,20 +443,77 @@ def render_train_model() -> None:
                         }
                     ),
                 }
-        st.success("Experiment recorded and the model artifact was saved.")
-        scalar_metrics = {
-            name: float(value)
-            for name, value in (result.get("metrics") or {}).items()
-            if isinstance(value, (int, float))
-            and not isinstance(value, bool)
-            and math.isfinite(float(value))
-        }
-        if scalar_metrics:
-            st.subheader("Recorded experiment metrics")
-            with st.grid("auto", min_column_width=180, gap="small"):
-                for name, value in scalar_metrics.items():
-                    st.metric(name.replace("_", " ").title(), f"{value:.4f}", border=True)
+        if result.get("database_persistence_error"):
+            st.error(
+                "Training and JSON experiment tracking completed, but SQLite "
+                f"synchronization failed: {result['database_persistence_error']}"
+            )
+        if result.get("database_persistence_errors"):
+            st.error(
+                "Some trained models could not be fully synchronized: "
+                + "; ".join(result["database_persistence_errors"])
+            )
+
+        if training_mode == "Choose model":
+            st.success("Experiment recorded with its held-out evaluation.")
+            scalar_metrics = {
+                name: float(value)
+                for name, value in (result.get("metrics") or {}).items()
+                if isinstance(value, (int, float))
+                and not isinstance(value, bool)
+                and math.isfinite(float(value))
+            }
+            if scalar_metrics:
+                st.subheader("Recorded experiment metrics")
+                with st.grid("auto", min_column_width=180, gap="small"):
+                    for name, value in scalar_metrics.items():
+                        st.metric(name.replace("_", " ").title(), f"{value:.4f}", border=True)
+            else:
+                st.info("The experiment was recorded, but it returned no scalar metrics to display.")
+            if result.get("cross_validation"):
+                st.subheader("Cross-validation results")
+                cv_rows = [
+                    {
+                        "Metric": name.replace("_", " ").title(),
+                        "Mean": values["mean"],
+                        "Standard deviation": values["std"],
+                    }
+                    for name, values in result["cross_validation"].items()
+                ]
+                st.dataframe(
+                    pd.DataFrame(cv_rows),
+                    hide_index=True,
+                    alt="Cross-validation means and standard deviations computed on training data",
+                )
+            if result.get("model_path"):
+                st.caption(f'Saved model artifact: {result["model_path"]}')
         else:
-            st.info("The experiment was recorded, but it returned no scalar metrics to display.")
-        if result.get("model_path"):
-            st.caption(f'Saved model artifact: {result["model_path"]}')
+            rows = []
+            for name, details in result.get("results", {}).items():
+                row = {
+                    "Model": name,
+                    "Status": details.get("status", "unknown"),
+                }
+                row.update(
+                    {
+                        metric: value
+                        for metric, value in (details.get("metrics") or {}).items()
+                        if isinstance(value, (int, float))
+                        and not isinstance(value, bool)
+                        and math.isfinite(float(value))
+                    }
+                )
+                if details.get("error"):
+                    row["Error"] = details["error"]
+                rows.append(row)
+            st.subheader("Algorithm results")
+            st.dataframe(
+                pd.DataFrame(rows),
+                hide_index=True,
+                alt="Held-out evaluation metrics for every algorithm that was trained",
+            )
+            if experiment:
+                st.success(
+                    f'Best model by {("accuracy" if task_type == "classification" else "R squared")}: '
+                    f'{result["best_model_name"]} ({result["best_score"]:.4f}).'
+                )

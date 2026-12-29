@@ -2,7 +2,7 @@
 
 ## 1. Purpose
 
-This document defines how datasets should be selected, loaded, inspected, validated and documented in ModelLab.
+This document describes dataset handling in ModelLab.
 
 ## 2. Initial Dataset Scope
 
@@ -12,17 +12,14 @@ Potential future formats may include Excel and Parquet, but they should be added
 
 ## 3. Dataset Loading Requirements
 
-A dataset loader should eventually:
-- Accept a supported file path or uploaded file.
-- Load data into a Pandas DataFrame.
-- Detect empty datasets.
-- Report loading errors clearly.
-- Preserve column names and data types where possible.
-- Avoid silently changing source data.
+The application accepts CSV uploads and loads saved CSVs into a Pandas DataFrame.
+Uploads are content-addressed under `datasets/uploads/` and registered in SQLite by
+relative path so re-uploading the same file does not create duplicate database rows.
+Loading and validation errors are reported in the UI.
 
 ## 4. Dataset Validation
 
-Recommended checks:
+The current validator and analysis report cover:
 
 | Check | Purpose |
 |---|---|
@@ -39,7 +36,7 @@ Validation should report findings rather than automatically deleting data withou
 
 ## 5. Dataset Profile
 
-A future dataset profile should include:
+The current dataset profile includes:
 - Number of rows and columns.
 - Column names and data types.
 - Missing-value counts and percentages.
@@ -91,11 +88,14 @@ notes: "<important limitations or transformations>"
 - Review dataset licenses before redistribution.
 - Keep large datasets and generated artifacts out of Git unless explicitly intended.
 
-## 10. Implementation Status
+## 10. Local persistence and limits
 
-Dataset management and validation are planned. The file `ml_engine/dataset/dataset.py` exists, but the available project context indicates that it does not yet contain implementation code.
+SQLite stores dataset name, relative file path, dimensions, optional target, and
+creation time. The upload page can reload a registered dataset across Streamlit
+sessions. Dataset files are local workspace data and are not committed by default.
+CSV is the currently supported upload format.
 
 ---
 
-**Document status:** Requirements and design  
-**Last updated:** 2026-12-26
+**Document status:** Implemented CSV workflow
+**Last updated:** 2026-12-29

@@ -1,6 +1,6 @@
 
 import os
-import re
+import math
 
 import pandas as pd
 from sklearn.pipeline import Pipeline
@@ -15,8 +15,11 @@ from ml_engine.dataset.dataset import (
 from ml_engine.preprocessing.transformer import build_preprocessor
 from ml_engine.training.model_selector import create_model
 from ml_engine.training.persistence import save_model
+from ml_engine.training.persistence import create_model_artifact_path
 from ml_engine.training.experiment_tracker import log_experiment
 from ml_engine.evaluation.metrics import evaluate_regression
+from ml_engine.evaluation.cross_validation import perform_cross_validation
+from ml_engine.training.tuning import tune_model
 
 
 def train_regression_pipeline(
@@ -26,7 +29,10 @@ def train_regression_pipeline(
     test_size=0.2,
     random_state=42,
     model_params=None,
-    save=True
+    save=True,
+    cross_validation_folds=None,
+    tuning_grid=None,
+    tuning_cv=5,
 ):
     """
     Complete regression training pipeline.
@@ -54,6 +60,14 @@ def train_regression_pipeline(
 
     if y.isna().any():
         raise ValueError("Target column contains missing values")
+    if len(y) < 3:
+        raise ValueError("Regression training needs at least three complete rows.")
+    test_rows = math.ceil(len(y) * test_size)
+    if test_rows < 2 or len(y) - test_rows < 2:
+        raise ValueError(
+            "The train/test split needs at least two training rows and two test rows "
+            "to calculate R-squared."
+        )
 
     # 3. Detect feature types
     numerical_columns = X.select_dtypes(
@@ -101,8 +115,48 @@ def train_regression_pipeline(
         ("regressor", estimator)
     ])
 
-    # 8. Train model
-    model.fit(X_train, y_train)
+    cross_validation = None
+    if cross_validation_folds is not None:
+        folds = int(cross_validation_folds)
+        if folds < 2 or folds > len(X_train):
+            raise ValueError(
+                "Regression cross-validation folds must be between 2 and "
+                "the number of training rows."
+            )
+        cross_validation = perform_cross_validation(
+            model,
+            X_train,
+            y_train,
+            cv=folds,
+            task_type="regression",
+        )
+
+    tuning_results = None
+    if tuning_grid:
+        tuning_folds = int(tuning_cv)
+        if tuning_folds < 2 or tuning_folds > len(X_train):
+            raise ValueError(
+                "Regression tuning folds must be between 2 and "
+                "the number of training rows."
+            )
+        if not isinstance(tuning_grid, dict) or any(
+            not values for values in tuning_grid.values()
+        ):
+            raise ValueError("Hyperparameter tuning needs non-empty parameter options.")
+        tuning_results = tune_model(
+            model,
+            X_train,
+            y_train,
+            {
+                f"regressor__{parameter}": values
+                for parameter, values in tuning_grid.items()
+            },
+            cv=tuning_folds,
+            scoring="neg_root_mean_squared_error",
+        )
+        model = tuning_results["best_model"]
+    else:
+        model.fit(X_train, y_train)
 
     # 9. Evaluate model
     predictions = model.predict(X_test)
@@ -111,34 +165,32 @@ def train_regression_pipeline(
         y_test,
         predictions
     )
+    if cross_validation is not None:
+        metrics["cross_validation"] = cross_validation
 
     # 10. Save model
     model_path = None
 
     if save:
-        safe_name = re.sub(
-            r"[^a-zA-Z0-9_-]",
-            "_",
-            model_name.lower().replace(" ", "_")
-        )
-
-        model_path = os.path.join(
-            "artifacts",
-            "models",
-            f"{safe_name}_regression.joblib"
-        )
-
+        model_path = create_model_artifact_path(model_name, "regression")
         save_model(model, model_path)
 
-    # 11. Track experiment
+    parameters = {
+        **model_params,
+        "test_size": test_size,
+        "random_state": random_state,
+    }
+    if tuning_results is not None:
+        parameters["tuning"] = {
+            "best_params": tuning_results["best_params"],
+            "best_score": float(tuning_results["best_score"]),
+            "cv_folds": int(tuning_cv),
+        }
+
     experiment = log_experiment(
         model_name=model_name,
         model_type="regression",
-        parameters={
-            **model_params,
-            "test_size": test_size,
-            "random_state": random_state
-        },
+        parameters=parameters,
         metrics=metrics,
         dataset_name=os.path.basename(file_path),
         model_path=model_path
@@ -150,5 +202,7 @@ def train_regression_pipeline(
         "predictions": predictions,
         "y_test": y_test,
         "model_path": model_path,
-        "experiment": experiment
+        "experiment": experiment,
+        "cross_validation": cross_validation,
+        "tuning": tuning_results,
     }

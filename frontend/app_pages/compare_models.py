@@ -1,4 +1,5 @@
 import math
+import sqlite3
 
 import pandas as pd
 import streamlit as st
@@ -17,7 +18,7 @@ def render_compare_models() -> None:
 
     try:
         experiments = fetch_experiments()
-    except (OSError, TypeError, ValueError) as error:
+    except (OSError, sqlite3.Error, TypeError, ValueError) as error:
         st.error(f"Experiment records could not be loaded: {error}")
         return
     if not experiments:
@@ -44,23 +45,46 @@ def render_compare_models() -> None:
         for experiment in experiments
         if str(experiment.get("model_type") or "Unknown") == selected_task
     ]
-    dataset_counts = {}
+    datasets = {}
     for experiment in selected_experiments:
+        dataset_id = experiment.get("database_dataset_id")
         dataset_name = str(experiment.get("dataset_name") or "Unknown")
-        dataset_counts[dataset_name] = dataset_counts.get(dataset_name, 0) + 1
-    dataset_options = sorted(dataset_counts)
-    default_dataset = max(dataset_options, key=lambda name: dataset_counts[name])
+        key = dataset_id if dataset_id is not None else f"name:{dataset_name}"
+        datasets.setdefault(key, {"name": dataset_name, "count": 0})
+        datasets[key]["count"] += 1
+    dataset_options = {
+        (
+            f'{details["name"]} · {details["count"]} experiment(s)'
+            if not isinstance(dataset_id, int)
+            else f'{details["name"]} · dataset #{dataset_id} · {details["count"]} experiment(s)'
+        ): dataset_id
+        for dataset_id, details in datasets.items()
+    }
+    dataset_labels = list(dataset_options)
+    default_key = max(datasets, key=lambda key: datasets[key]["count"])
+    default_dataset = next(
+        label
+        for label, key in dataset_options.items()
+        if key == default_key
+    )
     selected_dataset = st.selectbox(
         "Dataset",
-        dataset_options,
-        index=dataset_options.index(default_dataset),
+        dataset_labels,
+        index=dataset_labels.index(default_dataset),
         key="comparison_dataset",
-        help="Experiments are compared only when they use the same recorded dataset.",
+        help="Experiments are compared only when they are linked to the same registered dataset.",
     )
+    selected_dataset_id = dataset_options[selected_dataset]
     selected_experiments = [
         experiment
         for experiment in selected_experiments
-        if str(experiment.get("dataset_name") or "Unknown") == selected_dataset
+        if (
+            experiment.get("database_dataset_id") == selected_dataset_id
+            if isinstance(selected_dataset_id, int)
+            else experiment.get("database_dataset_id") is None
+            and f'name:{experiment.get("dataset_name") or "Unknown"}'
+            == selected_dataset_id
+        )
     ]
 
     rows = []
@@ -102,6 +126,28 @@ def render_compare_models() -> None:
     if not comparable_metrics:
         st.info("At least two experiments with the same recorded numeric metric are needed for a chart.")
         return
+
+    preferred_metrics = (
+        ("accuracy", True)
+        if selected_task == "classification"
+        else ("r2_score", True)
+    )
+    ranking_metric, maximize = preferred_metrics
+    if ranking_metric not in comparable_metrics and selected_task == "regression":
+        for fallback in ("rmse", "mae", "mse"):
+            if fallback in comparable_metrics:
+                ranking_metric = fallback
+                maximize = False
+                break
+    if ranking_metric in comparable_metrics:
+        ranking = comparison[["Run", "Model", ranking_metric]].dropna()
+        if not ranking.empty:
+            best_index = ranking[ranking_metric].idxmax() if maximize else ranking[ranking_metric].idxmin()
+            best = ranking.loc[best_index]
+            st.info(
+                f'Best recorded model by {ranking_metric.replace("_", " ")}: '
+                f'{best["Model"]} ({best[ranking_metric]:.4f}).'
+            )
 
     metric_name = st.selectbox(
         "Metric",

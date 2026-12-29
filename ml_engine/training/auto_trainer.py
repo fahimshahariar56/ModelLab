@@ -1,4 +1,7 @@
 
+import math
+from pathlib import Path
+
 import pandas as pd
 
 from sklearn.model_selection import train_test_split
@@ -14,6 +17,7 @@ from ml_engine.evaluation.metrics import (
     evaluate_regression
 )
 from ml_engine.training.persistence import save_model
+from ml_engine.training.persistence import create_model_artifact_path
 from ml_engine.training.experiment_tracker import log_experiment
 
 
@@ -24,7 +28,9 @@ def auto_train(
     test_size=0.2,
     random_state=42,
     model_params=None,
-    save_best=True
+    save_best=True,
+    save_all_models=False,
+    dataset_name=None,
 ):
     """
     Automatically train and compare multiple ML models.
@@ -38,11 +44,33 @@ def auto_train(
 
         if y.nunique() < 2:
             raise ValueError("Classification requires at least 2 classes")
+        if y.isna().any():
+            raise ValueError("Classification target contains missing values.")
+        if int(y.value_counts().min()) < 2:
+            raise ValueError(
+                "Each classification class needs at least two rows for a stratified split."
+            )
+        class_count = int(y.nunique())
+        test_rows = math.ceil(len(y) * test_size)
+        if test_rows < class_count or len(y) - test_rows < class_count:
+            raise ValueError(
+                "The train and test splits must each contain at least one row per class."
+            )
 
         stratify = y
 
     elif task_type == "regression":
         model_registry = REGRESSION_MODELS
+        if y.isna().any():
+            raise ValueError("Regression target contains missing values.")
+        if not pd.api.types.is_numeric_dtype(y):
+            raise ValueError("Regression target must be numerical.")
+        test_rows = math.ceil(len(y) * test_size)
+        if test_rows < 2 or len(y) - test_rows < 2:
+            raise ValueError(
+                "Regression training needs at least two rows in both splits "
+                "to calculate R-squared."
+            )
         stratify = None
 
     else:
@@ -157,24 +185,63 @@ def auto_train(
     model_path = None
 
     if save_best:
-        model_path = (
-            f"artifacts/models/auto_best_"
-            f"{task_type}.joblib"
+        if save_all_models:
+            model_path = None
+        else:
+            model_path = create_model_artifact_path(
+                f"auto_best_{best_model_name}",
+                task_type,
+            )
+            save_model(best_model, model_path)
+
+    experiments = []
+    if save_all_models:
+        for model_name, model in trained_models.items():
+            artifact_path = None
+            try:
+                artifact_path = create_model_artifact_path(
+                    model_name,
+                    task_type,
+                )
+                save_model(model, artifact_path)
+                experiment = log_experiment(
+                    model_name=model_name,
+                    model_type=task_type,
+                    parameters={
+                        "test_size": test_size,
+                        "random_state": random_state,
+                        "auto_training": True,
+                        **model_params.get(model_name, {}),
+                    },
+                    metrics=results[model_name]["metrics"],
+                    dataset_name=dataset_name,
+                    model_path=artifact_path,
+                )
+                results[model_name]["model_path"] = artifact_path
+                results[model_name]["experiment"] = experiment
+                experiments.append(experiment)
+            except (OSError, TypeError, ValueError) as error:
+                if artifact_path and Path(artifact_path).is_file():
+                    Path(artifact_path).unlink()
+                results[model_name]["persistence_error"] = str(error)
+
+        model_path = results.get(best_model_name, {}).get("model_path")
+        experiment = results.get(best_model_name, {}).get("experiment")
+    else:
+        experiment = log_experiment(
+            model_name=best_model_name,
+            model_type=task_type,
+            parameters={
+                "test_size": test_size,
+                "random_state": random_state,
+                "auto_training": True,
+                **model_params.get(best_model_name, {}),
+            },
+            metrics=successful_models[best_model_name]["metrics"],
+            dataset_name=dataset_name,
+            model_path=model_path,
         )
-
-        save_model(best_model, model_path)
-
-    experiment = log_experiment(
-        model_name=best_model_name,
-        model_type=task_type,
-        parameters={
-            "test_size": test_size,
-            "random_state": random_state,
-            "auto_training": True
-        },
-        metrics=successful_models[best_model_name]["metrics"],
-        model_path=model_path
-    )
+        experiments.append(experiment)
 
     return {
         "best_model_name": best_model_name,
@@ -183,5 +250,6 @@ def auto_train(
         "results": results,
         "trained_models": trained_models,
         "model_path": model_path,
-        "experiment": experiment
+        "experiment": experiment,
+        "experiments": experiments,
     }

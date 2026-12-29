@@ -4,13 +4,17 @@ This folder contains the project's technical and user documentation.
 
 ## Documents
 
-1. [Project Overview](01_PROJECT_OVERVIEW.md)
-2. [System Architecture](02_SYSTEM_ARCHITECTURE.md)
-3. [Dataset Documentation](03_DATASET_DOCUMENTATION.md)
-4. [Data Preprocessing](04_DATA_PREPROCESSING.md)
-5. [Model Training](05_MODEL_TRAINING.md)
-6. [Model Evaluation](06_MODEL_EVALUATION.md)
-7. [User Guide](07_USER_GUIDE.md)
-8. [Development Roadmap](08_DEVELOPMENT_ROADMAP.md)
+1. [Project Overview](PROJECT_OVERVIEW.md)
+2. [System Architecture](SYSTEM_ARCHITECTURE.md)
+3. [Dataset Documentation](DATASET_DOCUMENTATION.md)
+4. [Data Preprocessing](DATA_PREPROCESSING.md)
+5. [Model Training](MODEL_TRAINING.md)
+6. [Model Evaluation](MODEL_EVALUATION.md)
+7. [User Guide](USER_GUIDE.md)
+8. [Development Roadmap](DEVELOPMENT_ROADMAP.md)
 
-> Documentation distinguishes implemented functionality from planned capabilities. Update the relevant document whenever the codebase changes.
+The Streamlit workflow supports CSV upload/reload, analysis, classification and
+regression training, experiment tracking, evaluation, comparison, saved models, and
+prediction. SQLite stores structured application metadata; the JSON experiment
+history remains the compatibility source and is synchronized to the database.
+Individual documents describe current behavior and limitations.

@@ -222,7 +222,7 @@ flowchart TB
         TRACK["Experiment Tracking"]
     end
 
-    STORAGE["Local Artifact Storage"]
+    STORAGE["SQLite Metadata + Local Artifacts"]
     RESULT["Reports, Metrics & Predictions"]
 
     U --> UI
@@ -252,7 +252,7 @@ flowchart TB
 | Preprocessing Layer | Feature transformation |
 | Training Layer | Model creation, training, tuning, and persistence |
 | Evaluation Layer | Performance metrics and model comparison |
-| Storage Layer | Models, datasets, and experiment artifacts |
+| Storage Layer | SQLite metadata, local datasets, models, and experiment history |
 
 ### Project Structure
 
@@ -310,7 +310,13 @@ ModelLab/
 ├── datasets/
 │   └── model_lab_demo_dataset.csv
 │
+├── database/
+│   ├── schema.sql
+│   ├── connection.py
+│   └── *_repository.py
+│
 ├── artifacts/
+│   ├── experiments/
 │   ├── models/
 │   └── uploads/
 │
@@ -402,8 +408,8 @@ pip install -r requirements.txt
 
 ### 5. Launch ModelLab
 
-```bash
-streamlit run frontend/main.py
+```powershell
+.\.venv\Scripts\python.exe -m streamlit run frontend/main.py
 ```
 
 Streamlit will provide a local URL in your terminal.
@@ -428,6 +434,15 @@ The typical workflow inside ModelLab is:
 8. Review evaluation metrics.
 9. Compare model performance.
 10. Save and manage trained models.
+
+Uploads are stored under `datasets/uploads/`; saved model artifacts and JSON-compatible
+experiment history are stored under `artifacts/`. SQLite stores dataset, experiment,
+model, evaluation, and prediction metadata in `database/model_lab.db`. The database is
+created automatically on launch and is intentionally ignored by Git.
+
+The Experiment History section in Settings deletes history records without deleting
+saved model artifacts. The Saved Models page supports single-row and CSV batch
+predictions; prediction requests are recorded in SQLite.
 
 ### Supported Learning Tasks
 
@@ -491,7 +506,10 @@ Experiment records can contain:
 - Evaluation metrics
 - Saved model path
 
-This makes it possible to keep track of different training runs and compare experimental results.
+Experiment history remains in the existing JSON format for compatibility and is
+synchronized idempotently into SQLite for the dashboard's database-backed views.
+Existing history at `frontend/artifacts/experiments/experiments.json` is read when the
+project-level history file does not yet exist.
 
 ---
 

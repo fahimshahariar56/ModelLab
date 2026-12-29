@@ -6,6 +6,7 @@ from sklearn.metrics import (
     recall_score,
     f1_score,
     confusion_matrix,
+    classification_report,
     mean_absolute_error,
     mean_squared_error,
     r2_score
@@ -16,18 +17,37 @@ from sklearn.metrics import (
 # Evaluate classification metrics
 
 def evaluate_classification(y_true, y_pred):
+    class_labels = np.unique(
+        np.concatenate(
+            [
+                np.asarray(y_true),
+                np.asarray(y_pred),
+            ]
+        )
+    )
+    average = "binary" if len(class_labels) == 2 else "weighted"
+    metric_options = {
+        "average": average,
+        "zero_division": 0,
+    }
+    if average == "binary":
+        metric_options["pos_label"] = (
+            1 if 1 in class_labels else class_labels[-1]
+        )
     return {
         "accuracy": accuracy_score(y_true, y_pred),
-        "precision": precision_score(
-            y_true, y_pred, zero_division=0
+        "precision": precision_score(y_true, y_pred, **metric_options),
+        "recall": recall_score(y_true, y_pred, **metric_options),
+        "f1_score": f1_score(y_true, y_pred, **metric_options),
+        "confusion_matrix": confusion_matrix(y_true, y_pred, labels=class_labels),
+        "class_labels": class_labels,
+        "classification_report": classification_report(
+            y_true,
+            y_pred,
+            labels=class_labels,
+            output_dict=True,
+            zero_division=0,
         ),
-        "recall": recall_score(
-            y_true, y_pred, zero_division=0
-        ),
-        "f1_score": f1_score(
-            y_true, y_pred, zero_division=0
-        ),
-        "confusion_matrix": confusion_matrix(y_true, y_pred)
     }
     
     

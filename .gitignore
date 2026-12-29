@@ -38,3 +38,9 @@ datasets/*
 .DS_Store
 Thumbs.db
 .vscode/
+
+# SQLite database
+database/*.db
+database/*.db-shm
+database/*.db-wal
+database/*.db-journal

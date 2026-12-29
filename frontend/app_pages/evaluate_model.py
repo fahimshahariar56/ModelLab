@@ -1,11 +1,17 @@
 import math
+import sqlite3
 
 import pandas as pd
 import streamlit as st
 
 from components.common import page_heading, page_link
 from config.theme import theme_palette
-from services.ml_service import fetch_experiments, get_confusion_matrix
+from services.ml_service import (
+    fetch_experiments,
+    get_confusion_matrix,
+    get_heldout_predictions,
+    get_saved_model_feature_importance,
+)
 
 
 def _render_metric_chart(metrics: dict, model_name: str) -> None:
@@ -74,14 +80,21 @@ def _render_regression_predictions(experiment: dict) -> None:
         or latest.get("task_type") != "regression"
         or not isinstance(latest.get("data"), pd.DataFrame)
     ):
-        st.info(
-            "Actual-versus-predicted values are not stored in experiment metadata. "
-            "Train a regression model in this session to view its real held-out predictions."
-        )
-        page_link("train", "Train a regression model", ":material/model_training:")
-        return
-
-    predictions = latest["data"]
+        try:
+            predictions = get_heldout_predictions(experiment["experiment_id"])
+        except (
+            FileNotFoundError,
+            KeyError,
+            OSError,
+            sqlite3.Error,
+            TypeError,
+            ValueError,
+        ) as error:
+            st.info(f"Actual-versus-predicted values are unavailable: {error}")
+            page_link("train", "Train a regression model", ":material/model_training:")
+            return
+    else:
+        predictions = latest["data"]
     displayed = predictions
     step = max(1, math.ceil(len(predictions) / 10000))
     if step > 1:
@@ -130,10 +143,13 @@ def _render_regression_predictions(experiment: dict) -> None:
     )
 
 
-def _render_confusion_matrix(matrix: list) -> None:
+def _render_confusion_matrix(matrix: list, labels: list | None = None) -> None:
     st.subheader("Confusion matrix", icon=":material/grid_on:")
-    class_labels = [f"Index {index}" for index in range(len(matrix))]
-    st.caption("Class labels were not persisted; positions match the stored matrix index order.")
+    class_labels = (
+        [str(label) for label in labels]
+        if isinstance(labels, list) and len(labels) == len(matrix)
+        else [f"Class {index}" for index in range(len(matrix))]
+    )
     matrix_data = pd.DataFrame(
         matrix,
         index=[f"Actual {label}" for label in class_labels],
@@ -209,7 +225,7 @@ def render_evaluate_model() -> None:
 
     try:
         experiments = fetch_experiments()
-    except (OSError, TypeError, ValueError) as error:
+    except (OSError, sqlite3.Error, TypeError, ValueError) as error:
         st.error(f"Experiment records could not be loaded: {error}")
         return
     if not experiments:
@@ -304,9 +320,95 @@ def render_evaluate_model() -> None:
     confusion_matrix = get_confusion_matrix(experiment)
     if confusion_matrix is not None:
         st.space("medium")
-        _render_confusion_matrix(confusion_matrix)
+        _render_confusion_matrix(
+            confusion_matrix,
+            (metrics or {}).get("class_labels"),
+        )
     elif "confusion_matrix" in metrics:
         st.caption(
             "The stored confusion matrix could not be reconstructed from this experiment record; "
             "the original recorded value remains available in the metrics."
         )
+
+    classification_report = metrics.get("classification_report")
+    if isinstance(classification_report, dict):
+        st.space("medium")
+        st.subheader("Classification report", icon=":material/assignment:")
+        report_rows = [
+            {"Class / average": name, **values}
+            for name, values in classification_report.items()
+            if isinstance(values, dict)
+        ]
+        if report_rows:
+            report_frame = pd.DataFrame(report_rows)
+            st.dataframe(
+                report_frame,
+                hide_index=True,
+                alt="Precision, recall, F1-score, and support for each real target class",
+            )
+
+    cross_validation = metrics.get("cross_validation")
+    if isinstance(cross_validation, dict):
+        st.space("medium")
+        st.subheader("Cross-validation", icon=":material/monitoring:")
+        cv_frame = pd.DataFrame(
+            [
+                {
+                    "Metric": name.replace("_", " ").title(),
+                    "Mean": values["mean"],
+                    "Standard deviation": values["std"],
+                }
+                for name, values in cross_validation.items()
+                if isinstance(values, dict)
+                and "mean" in values
+                and "std" in values
+            ]
+        )
+        if not cv_frame.empty:
+            st.dataframe(
+                cv_frame,
+                hide_index=True,
+                alt="Cross-validation means and standard deviations for the selected experiment",
+            )
+
+    model_id = experiment.get("database_model_id")
+    if model_id is not None:
+        try:
+            importance = get_saved_model_feature_importance(model_id)
+        except (
+            FileNotFoundError,
+            KeyError,
+            OSError,
+            sqlite3.Error,
+            TypeError,
+            ValueError,
+        ) as error:
+            importance = None
+            st.info(f"Feature importance is unavailable for this model: {error}")
+        if importance is not None and not importance.empty:
+            st.space("medium")
+            st.subheader("Feature importance", icon=":material/insights:")
+            importance = importance.head(20).sort_values("importance")
+            st.echarts_chart(
+                {
+                    "dataset": {"source": importance},
+                    "xAxis": {"type": "value"},
+                    "yAxis": {
+                        "type": "category",
+                        "axisLabel": {"width": 180, "overflow": "truncate"},
+                    },
+                    "series": [
+                        {
+                            "type": "bar",
+                            "encode": {"x": "importance", "y": "feature"},
+                        }
+                    ],
+                    "tooltip": {"trigger": "axis"},
+                },
+                alt="Relative feature importance calculated from the selected saved model",
+            )
+            st.dataframe(
+                importance.sort_values("importance", ascending=False),
+                hide_index=True,
+                alt="Feature importance values extracted from the selected trained model",
+            )

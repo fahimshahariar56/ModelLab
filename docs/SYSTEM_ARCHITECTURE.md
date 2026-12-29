@@ -2,9 +2,9 @@
 
 ## 1. Architecture Overview
 
-ModelLab follows a modular, Python-first architecture. The user interface should coordinate user interactions, while the ML Engine should contain reusable data and machine learning logic.
-
-The architecture described here is the intended design. Components marked as planned must not be treated as implemented.
+ModelLab uses a modular Python architecture: Streamlit coordinates user interactions,
+the ML Engine implements reusable data and model workflows, and a service layer joins
+the UI to the engine and local persistence.
 
 ## 2. High-Level Architecture
 
@@ -35,8 +35,8 @@ The architecture described here is the intended design. Components marked as pla
                           |
                           v
 +---------------------------------------------+
-|             Results and Artifacts           |
-| Metrics / Reports / Saved Models            |
+|        SQLite + Local Artifacts             |
+| Datasets / Experiments / Models / Metrics    |
 +---------------------------------------------+
 ```
 
@@ -53,29 +53,31 @@ Responsibilities:
 - Provide controls for future preprocessing and training workflows.
 - Present model evaluation results.
 
-The frontend should not contain the core implementation of ML algorithms.
+The frontend delegates machine-learning operations to
+`frontend/services/ml_service.py`.
 
 ### 3.2 ML Engine
 
-The `ml_engine/` package is intended to hold reusable machine learning functionality.
+The `ml_engine/` package holds reusable machine-learning functionality.
 
 | Module | Responsibility |
 |---|---|
-| `dataset/` | Dataset loading, inspection and validation |
-| `analysis/` | Exploratory data analysis |
-| `preprocessing/` | Cleaning and feature transformations |
-| `training/` | Model creation and training |
-| `evaluation/` | Metrics and evaluation reports |
+| `dataset/` | Dataset loading, inspection, validation, and splits |
+| `analysis/` | Exploratory data analysis and model interpretation |
+| `preprocessing/` | Imputation, scaling, and categorical encoding |
+| `training/` | Classification/regression, tuning, persistence, and JSON history |
+| `evaluation/` | Metrics, cross-validation, and model comparison |
 
-### 3.3 Future Supporting Components
+### 3.3 Local Persistence
 
-These are architectural extension points, not current implementation claims.
+`database/connection.py` initializes and migrates `database/model_lab.db` using
+`database/schema.sql`. Repository modules persist dataset, experiment, model,
+evaluation, and prediction rows. The JSON experiment tracker remains compatible with
+existing history and is mirrored idempotently to SQLite. Joblib model files and
+uploaded CSVs remain on disk; SQLite stores their paths and metadata.
 
-- Experiment tracking: MLflow or a lightweight local implementation.
-- API layer: FastAPI, if independent API access becomes necessary.
-- Metadata storage: MongoDB, if persistent structured metadata is needed.
-- Artifact storage: local filesystem initially; object storage later if required.
-- Data versioning: DVC when dataset versioning becomes necessary.
+Dataset and model paths are validated against their respective project storage roots
+before loading. The database and generated artifacts are excluded from Git.
 
 ## 4. Intended Data Flow
 
@@ -88,7 +90,10 @@ These are architectural extension points, not current implementation claims.
 7. The evaluation layer calculates appropriate metrics.
 8. Results and model artifacts are presented or saved.
 
-This workflow describes the intended system behavior. Each step becomes available only after its corresponding module is implemented and integrated.
+The Streamlit pages use the service layer for upload/reload, analysis, training,
+evaluation, comparison, model management, and prediction. Saved experiments continue
+to use the established JSON history shape while SQLite supports relational queries
+and prediction history.
 
 ## 5. Design Principles
 
@@ -114,9 +119,11 @@ Errors should be understandable to users and sufficiently detailed in developer 
 
 ## 7. Current Architecture Status
 
-The Streamlit frontend has been reported as complete. The `ml_engine` directory structure exists, but the ML functionality is still being developed. Do not draw the architecture as a fully integrated running pipeline until integration tests confirm it.
+The UI, service, ML Engine, and local repositories are integrated. The workflow is
+intended for local single-workspace use; SQLite and filesystem artifacts are not a
+multi-user or distributed storage service.
 
 ---
 
-**Document status:** Intended architecture  
-**Last updated:** 2026-12-26
+**Document status:** Implemented local architecture
+**Last updated:** 2026-12-29

@@ -4,7 +4,8 @@
 
 ## 1. Introduction
 
-ModelLab is a modular, Python-based Machine Learning Engineering platform. Its long-term goal is to provide a structured workflow for working with datasets, performing exploratory data analysis, preprocessing data, training machine learning models, evaluating results, and managing experiments.
+ModelLab is a modular Python application for CSV data analysis, Scikit-learn
+classification/regression, evaluation, comparison, and local experiment management.
 
 The project is being developed as a learning and portfolio project. It emphasizes practical ML knowledge, clean software architecture, reproducibility, and maintainable Python code.
 
@@ -30,20 +31,18 @@ Make common machine learning workflows easier to organize, understand, reproduce
 - Beginners who want to understand an end-to-end ML workflow.
 - Developers building and comparing baseline models.
 
-## 5. Planned Capabilities
+## 5. Current Capabilities
 
-| Area | Planned capability |
+| Area | Capability |
 |---|---|
-| Dataset management | Upload, inspect, validate and organize datasets |
-| EDA | Statistics, distributions, correlations and missing-value analysis |
-| Preprocessing | Cleaning, encoding, scaling and splitting |
-| Training | Regression and classification algorithms |
-| Evaluation | Metrics, reports and visual comparisons |
-| Experiments | Store configurations and compare runs |
-| Model artifacts | Save and load trained models |
-| Future MLOps | Tracking, registry, deployment and monitoring |
-
-These are project goals, not a claim that every capability is currently implemented.
+| Dataset management | Upload and reload CSVs, validate, profile, and register datasets |
+| EDA | Statistics, data-quality checks, distributions, and correlations |
+| Preprocessing | Imputation, one-hot encoding, and numerical scaling in model pipelines |
+| Training | Configurable classification/regression and multi-model training |
+| Evaluation | Held-out metrics, classification report, confusion matrix, and optional cross-validation |
+| Experiments | JSON history with idempotent SQLite synchronization and comparison |
+| Model artifacts | Joblib persistence, download, loading, and prediction |
+| Prediction history | Persist model prediction inputs and outputs in SQLite |
 
 ## 6. Technology Direction
 
@@ -64,21 +63,18 @@ FastAPI, MongoDB, MLflow, DVC, Docker and GitHub Actions are possible later addi
 
 ## 7. Current Development Status
 
-The following status reflects the latest project information available when this document was written.
+The core local workflow is integrated. The database is local SQLite and is initialized
+automatically by the Streamlit entry point. The experiment JSON format remains
+available for compatibility.
 
 | Component | Status |
 |---|---|
-| Streamlit frontend | Completed according to the developer |
-| ML Engine directory structure | Created |
-| `ml_engine/dataset/dataset.py` | File exists; implementation not yet added |
-| Dataset processing pipeline | Planned |
-| Preprocessing pipeline | Planned |
-| EDA engine | Planned |
-| Model training engine | Planned |
-| Model evaluation engine | Planned |
-| Automated tests | To be added with implementation |
-
-Update this table whenever the implementation changes.
+| Streamlit frontend | Integrated pages for upload, analysis, training, evaluation, comparison, and models |
+| Dataset processing | CSV loading, validation, profiles, and train/test preparation |
+| Preprocessing | Numeric imputation/scaling and categorical imputation/one-hot encoding |
+| Training/evaluation | Classification and regression, metrics, tuning, and cross-validation |
+| Persistence | SQLite metadata, local Joblib artifacts, and JSON experiment history |
+| Tests | Pytest suite under `tests/`; run with `python -m pytest` |
 
 ## 8. Development Principles
 
@@ -101,5 +97,5 @@ The first complete version should allow a user to move through a documented work
 
 ---
 
-**Document status:** Initial documentation  
-**Last updated:** 2026-12-26
+**Document status:** Current project overview
+**Last updated:** 2026-12-29

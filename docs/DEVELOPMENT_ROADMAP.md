@@ -8,13 +8,10 @@ It is a planning document, not a claim that the listed work has already been com
 
 ## 2. Current Baseline
 
-Based on the latest available project updates:
-- Streamlit frontend: reported complete.
-- `ml_engine/` package directories: created.
-- `ml_engine/dataset/dataset.py`: present but empty.
-- Core ML workflows: not yet implemented.
-
-Update this baseline after inspecting and testing the repository.
+The local application includes CSV management and analysis, model training and
+evaluation, model comparison, Joblib persistence, JSON experiment history, and
+SQLite-backed dataset/model/prediction metadata. Remaining work below is roadmap
+work rather than a description of missing core workflow integration.
 
 ## 3. Development Phases
 
@@ -29,8 +26,8 @@ Update this baseline after inspecting and testing the repository.
 
 ### Phase 2 — Dataset Module
 
-- [ ] Implement dataset loading.
-- [ ] Validate supported file formats.
+- [x] Implement CSV dataset loading.
+- [x] Validate CSV data and target inputs.
 - [ ] Inspect rows, columns and data types.
 - [ ] Detect missing values and duplicate rows.
 - [ ] Add tests for valid and invalid datasets.
@@ -39,21 +36,21 @@ Update this baseline after inspecting and testing the repository.
 
 ### Phase 3 — Exploratory Data Analysis
 
-- [ ] Generate descriptive statistics.
-- [ ] Summarize missing values.
-- [ ] Analyze numerical and categorical columns.
-- [ ] Generate correlation information.
-- [ ] Create useful visualizations.
+- [x] Generate descriptive statistics.
+- [x] Summarize missing values.
+- [x] Analyze numerical and categorical columns.
+- [x] Generate correlation information.
+- [x] Create data-analysis visualizations.
 - [ ] Test analysis functions.
 
 **Deliverable:** A reusable EDA module.
 
 ### Phase 4 — Preprocessing
 
-- [ ] Handle missing values.
-- [ ] Handle duplicate records.
-- [ ] Encode categorical features.
-- [ ] Scale numerical features when needed.
+- [x] Impute missing values in the training pipeline.
+- [x] Remove duplicate records for training.
+- [x] One-hot encode categorical features.
+- [x] Standard-scale numerical features.
 - [ ] Implement train-test splitting.
 - [ ] Build Scikit-learn Pipelines and ColumnTransformers.
 - [ ] Add leakage-prevention tests.
@@ -62,43 +59,41 @@ Update this baseline after inspecting and testing the repository.
 
 ### Phase 5 — Model Training
 
-- [ ] Implement regression baselines.
-- [ ] Implement classification baselines.
-- [ ] Support configurable training parameters.
-- [ ] Record model configuration and random seeds.
-- [ ] Save fitted models and preprocessing pipelines.
+- [x] Implement regression and classification workflows.
+- [x] Support configurable training parameters.
+- [x] Record model configuration and random seeds.
+- [x] Save fitted models and preprocessing pipelines.
 - [ ] Add training tests.
 
 **Deliverable:** A reusable model training module.
 
 ### Phase 6 — Model Evaluation
 
-- [ ] Implement regression metrics.
-- [ ] Implement classification metrics.
-- [ ] Generate evaluation reports.
-- [ ] Add confusion matrix and relevant plots.
-- [ ] Compare multiple model runs.
+- [x] Implement regression and classification metrics.
+- [x] Generate evaluation reports.
+- [x] Add confusion matrix and held-out prediction views.
+- [x] Compare compatible model runs.
 - [ ] Add evaluation tests.
 
 **Deliverable:** A model evaluation module.
 
 ### Phase 7 — Frontend Integration
 
-- [ ] Connect UI controls to dataset functions.
-- [ ] Display dataset profiles and EDA.
-- [ ] Connect preprocessing configuration.
-- [ ] Connect model training.
-- [ ] Display evaluation results.
-- [ ] Handle errors and loading states.
+- [x] Connect UI controls to dataset functions.
+- [x] Display dataset profiles and EDA.
+- [x] Connect model training.
+- [x] Display evaluation results.
+- [x] Handle errors and loading states.
 - [ ] Test complete user workflows.
 
 **Deliverable:** An integrated ModelLab MVP.
 
 ### Phase 8 — Experiment Management
 
-- [ ] Define experiment metadata.
-- [ ] Store training configurations and metrics.
-- [ ] Compare experiments.
+- [x] Define experiment metadata.
+- [x] Store training configurations and metrics.
+- [x] Compare experiments.
+- [x] Synchronize JSON history with SQLite.
 - [ ] Track artifact locations.
 - [ ] Evaluate MLflow integration when useful.
 
@@ -150,4 +145,4 @@ After each meaningful feature:
 ---
 
 **Document status:** Living roadmap  
-**Last updated:** 2026-12-26
+**Last updated:** 2026-12-29

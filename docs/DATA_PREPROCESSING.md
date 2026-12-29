@@ -2,9 +2,11 @@
 
 ## 1. Purpose
 
-Preprocessing converts raw data into a form suitable for machine learning. ModelLab is intended to provide reusable preprocessing workflows while keeping transformations transparent and reproducible.
+Preprocessing converts raw data into a form suitable for machine learning. ModelLab
+builds the transformations into fitted Scikit-learn pipelines so preprocessing is
+learned from training data and reused for evaluation and prediction.
 
-## 2. Planned Workflow
+## 2. Implemented Workflow
 
 ```text
 Raw Dataset
@@ -27,35 +29,29 @@ Model Training and Evaluation
 
 For cross-validation, preprocessing must be fitted independently within each training fold. Use Scikit-learn Pipelines to reduce leakage risk.
 
-## 3. Planned Operations
+## 3. Implemented Operations
 
 ### 3.1 Missing-Value Handling
 
-Possible strategies:
-- Remove rows or columns when justified.
-- Mean or median imputation for numerical features.
-- Most-frequent or constant-value imputation for categorical features.
+Numeric features use median imputation and standard scaling. Categorical features use
+most-frequent imputation and one-hot encoding with unseen categories ignored.
 
 The strategy should depend on the data and problem. Never assume that dropping all missing rows is always correct.
 
 ### 3.2 Duplicate Handling
 
-Detect duplicate records and allow an explicit decision about whether they should be removed. Preserve the original data where practical.
+Duplicate dataset rows are removed before the training split; the source CSV remains
+unchanged.
 
 ### 3.3 Categorical Encoding
 
-Potential methods:
-- One-hot encoding.
-- Ordinal encoding when category order is meaningful.
+Categorical columns use one-hot encoding. Ordinal encoding is not currently exposed.
 
 Do not assign arbitrary numeric order to nominal categories.
 
 ### 3.4 Feature Scaling
 
-Potential methods:
-- StandardScaler.
-- MinMaxScaler.
-- RobustScaler.
+Numerical columns use `StandardScaler`.
 
 Scaling requirements depend on the algorithm. Tree-based models generally do not require the same scaling as distance-based or gradient-based models.
 
@@ -104,11 +100,13 @@ Record:
 - Random seed.
 - Preprocessing pipeline configuration.
 
-## 7. Implementation Status
+## 7. Current limits
 
-The preprocessing workflow is planned. Do not report any transformation as supported by the application until it has been implemented and tested.
+The UI does not currently expose alternative encoders, scalers, or per-column
+preprocessing configuration. Unsupported feature dtypes are rejected by training
+pipelines.
 
 ---
 
-**Document status:** Design and implementation requirements  
-**Last updated:** 2026-12-26
+**Document status:** Implemented pipeline preprocessing
+**Last updated:** 2026-12-29
