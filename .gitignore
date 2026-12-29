@@ -1,12 +1,40 @@
-@'
-.venv/
+
+# Python
 __pycache__/
-*.pyc
+*.py[cod]
+*.pyd
+
+# Virtual environments
+.venv/
+.venv-1/
+venv/
+env/
+
+# Environment variables
 .env
+.env.*
+
+# Jupyter
 .ipynb_checkpoints/
-datasets/*
+
+# Generated artifacts
 artifacts/*
+!artifacts/.gitkeep
+
 experiments/*
-!.gitkeep
+!experiments/.gitkeep
+
+# Dataset files
+datasets/*
+!datasets/.gitkeep
+!datasets/model_lab_demo_dataset.csv
+
+# Testing and cache
 .pytest_cache/
-'@ | Set-Content .gitignore
+.mypy_cache/
+.streamlit/secrets.toml
+
+# OS and editor
+.DS_Store
+Thumbs.db
+.vscode/
