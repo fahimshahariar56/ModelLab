@@ -1,3 +1,5 @@
+import math
+
 import pandas as pd
 import streamlit as st
 
@@ -9,77 +11,136 @@ from services.ml_service import fetch_experiments
 def render_compare_models() -> None:
     page_heading(
         "Compare Models",
-        "Compare metrics from recorded experiments.",
+        "Compare compatible metrics across real recorded experiments.",
         ":material/compare_arrows:",
     )
 
-    experiments = fetch_experiments()
+    try:
+        experiments = fetch_experiments()
+    except (OSError, TypeError, ValueError) as error:
+        st.error(f"Experiment records could not be loaded: {error}")
+        return
     if not experiments:
         st.info("No experiments are available for comparison.")
         page_link("train", "Run a training experiment", ":material/model_training:")
         return
 
-    rows = []
-    for experiment in experiments:
-        row = {
-            "Experiment": experiment.get("experiment_id", "")[:8],
-            "Model": experiment.get("model_name", ""),
-            "Task": experiment.get("model_type", ""),
-            "Dataset": experiment.get("dataset_name", ""),
-            "Created": experiment.get("created_at", ""),
+    tasks = sorted(
+        {
+            str(experiment.get("model_type") or "Unknown")
+            for experiment in experiments
         }
-        row.update(experiment.get("metrics") or {})
+    )
+    default_task = "classification" if "classification" in tasks else tasks[0]
+    selected_task = st.selectbox(
+        "Task type",
+        tasks,
+        index=tasks.index(default_task),
+        key="comparison_task_type",
+        help="Classification and regression metrics are kept separate to avoid incompatible comparisons.",
+    )
+    selected_experiments = [
+        experiment
+        for experiment in experiments
+        if str(experiment.get("model_type") or "Unknown") == selected_task
+    ]
+    dataset_counts = {}
+    for experiment in selected_experiments:
+        dataset_name = str(experiment.get("dataset_name") or "Unknown")
+        dataset_counts[dataset_name] = dataset_counts.get(dataset_name, 0) + 1
+    dataset_options = sorted(dataset_counts)
+    default_dataset = max(dataset_options, key=lambda name: dataset_counts[name])
+    selected_dataset = st.selectbox(
+        "Dataset",
+        dataset_options,
+        index=dataset_options.index(default_dataset),
+        key="comparison_dataset",
+        help="Experiments are compared only when they use the same recorded dataset.",
+    )
+    selected_experiments = [
+        experiment
+        for experiment in selected_experiments
+        if str(experiment.get("dataset_name") or "Unknown") == selected_dataset
+    ]
+
+    rows = []
+    for experiment in selected_experiments:
+        experiment_id = str(experiment.get("experiment_id") or "")
+        model_name = str(experiment.get("model_name") or "Unknown")
+        row = {
+            "Experiment": experiment_id[:8],
+            "Run": f"{model_name} · {experiment_id[:8]}",
+            "Model": model_name,
+            "Task": selected_task,
+            "Dataset": experiment.get("dataset_name") or "",
+            "Created": experiment.get("created_at") or "",
+        }
+        for name, value in (experiment.get("metrics") or {}).items():
+            if isinstance(value, (int, float)) and not isinstance(value, bool):
+                numeric_value = float(value)
+                if math.isfinite(numeric_value):
+                    row[name] = numeric_value
         rows.append(row)
 
     comparison = pd.DataFrame(rows)
+    if comparison.empty:
+        st.info(f"No {selected_task} experiments are available for comparison.")
+        return
+
     st.dataframe(
-        comparison,
+        comparison.drop(columns=["Run"], errors="ignore"),
         hide_index=True,
-        alt="Comparison table of real recorded experiment results",
+        alt=f"Real {selected_task} experiment results and recorded scalar metrics",
     )
 
-    numeric_metrics = comparison.select_dtypes(include="number").columns.tolist()
-    if numeric_metrics:
-        st.space("medium")
-        metric_name = st.selectbox(
-            "Metric",
-            numeric_metrics,
-            key="comparison_metric",
-        )
-        chart_data = comparison[["Model", metric_name]].dropna()
-        if not chart_data.empty:
-            colors = theme_palette()
-            st.echarts_chart(
+    excluded_columns = {"Experiment", "Run", "Model", "Task", "Dataset", "Created"}
+    comparable_metrics = [
+        column
+        for column in comparison.select_dtypes(include="number").columns
+        if column not in excluded_columns and comparison[column].notna().sum() >= 2
+    ]
+    if not comparable_metrics:
+        st.info("At least two experiments with the same recorded numeric metric are needed for a chart.")
+        return
+
+    metric_name = st.selectbox(
+        "Metric",
+        comparable_metrics,
+        key="comparison_metric",
+    )
+    chart_data = comparison[["Run", metric_name]].dropna()
+    colors = theme_palette()
+    st.echarts_chart(
+        {
+            "dataset": {"source": chart_data},
+            "backgroundColor": colors["surface"],
+            "color": [colors["accent"]],
+            "textStyle": {"color": colors["text"]},
+            "tooltip": {
+                "trigger": "axis",
+                "backgroundColor": colors["surface"],
+                "borderColor": colors["border"],
+                "textStyle": {"color": colors["text"]},
+            },
+            "grid": {"left": 12, "right": 20, "top": 20, "bottom": 75, "containLabel": True},
+            "xAxis": {
+                "type": "category",
+                "axisLabel": {"color": colors["muted"], "rotate": 20},
+                "axisLine": {"lineStyle": {"color": colors["border"]}},
+            },
+            "yAxis": {
+                "type": "value",
+                "axisLabel": {"color": colors["muted"]},
+                "axisLine": {"lineStyle": {"color": colors["border"]}},
+                "splitLine": {"lineStyle": {"color": colors["border"]}},
+            },
+            "series": [
                 {
-                    "dataset": {"source": chart_data},
-                    "backgroundColor": colors["surface"],
-                    "color": [colors["accent"]],
-                    "textStyle": {"color": colors["text"]},
-                    "tooltip": {
-                        "trigger": "axis",
-                        "backgroundColor": colors["surface"],
-                        "borderColor": colors["border"],
-                        "textStyle": {"color": colors["text"]},
-                    },
-                    "xAxis": {
-                        "type": "category",
-                        "axisLabel": {"color": colors["muted"]},
-                        "axisLine": {"lineStyle": {"color": colors["border"]}},
-                    },
-                    "yAxis": {
-                        "type": "value",
-                        "axisLabel": {"color": colors["muted"]},
-                        "axisLine": {"lineStyle": {"color": colors["border"]}},
-                        "splitLine": {"lineStyle": {"color": colors["border"]}},
-                    },
-                    "series": [
-                        {
-                            "type": "bar",
-                            "encode": {"x": "Model", "y": metric_name},
-                            "itemStyle": {"borderRadius": [6, 6, 0, 0]},
-                        }
-                    ],
-                },
-                key="experiment_comparison_chart",
-                alt=f"Comparison of recorded {metric_name} values by model",
-            )
+                    "type": "bar",
+                    "encode": {"x": "Run", "y": metric_name},
+                }
+            ],
+        },
+        key="experiment_comparison_chart",
+        alt=f"Comparison of actual {selected_task} experiment values for {metric_name}",
+    )

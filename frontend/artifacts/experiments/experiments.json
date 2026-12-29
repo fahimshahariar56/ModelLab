@@ -1,0 +1,21 @@
+[
+    {
+        "experiment_id": "0a7ccd28-422c-4aaf-8286-ebc9fb236bcb",
+        "model_name": "Linear Regression",
+        "model_type": "regression",
+        "dataset_name": "model_lab_demo_dataset_feec55db756c.csv",
+        "parameters": {
+            "fit_intercept": true,
+            "test_size": 0.2,
+            "random_state": 42
+        },
+        "metrics": {
+            "mae": 0.22982451629485642,
+            "mse": 0.07618770735165438,
+            "rmse": 0.2760212081555589,
+            "r2_score": 0.6781069364392603
+        },
+        "model_path": "artifacts\\models\\linear_regression_regression.joblib",
+        "created_at": "2026-12-29T13:49:41.728259+00:00"
+    }
+]
